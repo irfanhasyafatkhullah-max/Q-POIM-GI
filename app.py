@@ -289,48 +289,595 @@ def halaman_mentor():
                     st.rerun()
 
 
+
 def halaman_pengelola():
-    st.header("Dasbor pemantauan Galeri Investasi")
+    # ==========================================================
+    # 1. PENGAMBILAN DATA
+    # ==========================================================
     peserta = q("SELECT * FROM peserta")
     jurnal = q("SELECT * FROM jurnal")
+
+    st.markdown("""
+        <style>
+        .dashboard-subtitle {
+            color: #64748b;
+            font-size: 14px;
+            margin-top: -12px;
+            margin-bottom: 24px;
+        }
+        .section-note {
+            color: #64748b;
+            font-size: 13px;
+            margin-top: -10px;
+        }
+        </style>
+    """, unsafe_allow_html=True)
+
+    st.title("Dashboard Pengelola GI")
+    st.markdown(
+        '<div class="dashboard-subtitle">'
+        'Quality-Oriented Post-Onboarding Investment Mentoring'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
     if peserta.empty:
-        st.info("Belum ada peserta. Gunakan tombol data contoh di menu samping untuk mencoba.")
+        st.info(
+            "Belum ada peserta terdaftar. "
+            "Tambahkan peserta atau gunakan data demo untuk mencoba dashboard."
+        )
         return
 
-    batas = (date.today() - timedelta(days=14)).isoformat()
-    aktif = jurnal[jurnal["tanggal"] >= batas]["kode"].nunique()
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Peserta aktif (14 hari)", f"{aktif} / {len(peserta)}")
-    c2.metric("Rata-rata pre-test", f"{peserta['pre'].mean():.0f}" if peserta["pre"].notna().any() else "-")
-    c3.metric("Kelengkapan jurnal", f"{jurnal['kelengkapan'].mean() * 100:.0f}%" if not jurnal.empty else "-")
-    c4.metric("Menunggu tinjauan", int((jurnal["ditinjau"] == 0).sum()))
+    # ==========================================================
+    # 2. PENGOLAHAN DATA DAN INDIKATOR
+    # ==========================================================
 
-    if not jurnal.empty:
+    hari_ini = date.today()
+    batas_aktif = (hari_ini - timedelta(days=14)).isoformat()
+
+    total_peserta = len(peserta)
+
+    # Peserta aktif berdasarkan aktivitas jurnal 14 hari terakhir
+    jurnal_aktif = jurnal[
+        jurnal["tanggal"] >= batas_aktif
+    ] if not jurnal.empty else pd.DataFrame()
+
+    jumlah_aktif = (
+        jurnal_aktif["kode"].nunique()
+        if not jurnal_aktif.empty else 0
+    )
+
+    persentase_aktif = (
+        jumlah_aktif / total_peserta * 100
+        if total_peserta else 0
+    )
+
+    # Peningkatan literasi: hanya peserta yang memiliki
+    # pasangan skor pre-test dan post-test
+    pasangan_tes = peserta.dropna(subset=["pre", "post"]).copy()
+
+    if not pasangan_tes.empty:
+        pasangan_tes["perubahan"] = (
+            pasangan_tes["post"] - pasangan_tes["pre"]
+        )
+        peningkatan_literasi = pasangan_tes["perubahan"].mean()
+    else:
+        peningkatan_literasi = None
+
+    # Jurnal menunggu evaluasi
+    menunggu = (
+        int((jurnal["ditinjau"] == 0).sum())
+        if not jurnal.empty else 0
+    )
+
+    # ==========================================================
+    # 3. HEADER METRIK UTAMA
+    # ==========================================================
+
+    st.subheader("Ringkasan Program")
+    st.caption(
+        "Indikator utama untuk memantau partisipasi dan perkembangan "
+        "literasi peserta."
+    )
+
+    m1, m2, m3, m4 = st.columns(4)
+
+    with m1:
+        st.metric(
+            label="Total Peserta",
+            value=f"{total_peserta}",
+            help="Seluruh peserta yang telah terdaftar dalam program."
+        )
+
+    with m2:
+        st.metric(
+            label="Peserta Aktif",
+            value=f"{persentase_aktif:.0f}%",
+            delta=f"{jumlah_aktif} dari {total_peserta} peserta",
+            help="Peserta yang memiliki minimal satu jurnal "
+                 "dalam 14 hari terakhir."
+        )
+
+    with m3:
+        if peningkatan_literasi is not None:
+            st.metric(
+                label="Peningkatan Literasi",
+                value=f"{peningkatan_literasi:+.1f} poin",
+                help="Rata-rata selisih post-test dan pre-test "
+                     "pada peserta yang telah menyelesaikan kedua tes."
+            )
+        else:
+            st.metric(
+                label="Peningkatan Literasi",
+                value="-",
+                help="Belum tersedia pasangan data pre-test dan post-test."
+            )
+
+    with m4:
+        st.metric(
+            label="Jurnal Menunggu Evaluasi",
+            value=f"{menunggu}",
+            help="Jumlah jurnal yang belum mendapatkan penilaian mentor."
+        )
+
+    st.divider()
+
+    # ==========================================================
+    # 4. DISTRIBUSI KEPUTUSAN INVESTASI
+    # ==========================================================
+
+    st.subheader("Analisis Aktivitas Investasi")
+    st.caption(
+        "Memahami pola keputusan yang dicatat peserta selama program. "
+        "Frekuensi keputusan bukan indikator langsung kualitas investor."
+    )
+
+    if jurnal.empty:
+        st.info("Belum terdapat jurnal untuk dianalisis.")
+    else:
         kiri, kanan = st.columns(2)
+
         with kiri:
-            st.subheader("Jenis keputusan tercatat")
-            st.bar_chart(jurnal["keputusan"].value_counts().reindex(JENIS_KEPUTUSAN, fill_value=0))
+            st.markdown("**Distribusi Keputusan Investasi**")
+
+            distribusi = (
+                jurnal["keputusan"]
+                .value_counts()
+                .reindex(JENIS_KEPUTUSAN, fill_value=0)
+            )
+
+            distribusi_df = distribusi.rename(
+                "Jumlah Jurnal"
+            ).to_frame()
+
+            st.bar_chart(
+                distribusi_df,
+                horizontal=True
+            )
+
+            st.caption(
+                "Distribusi berdasarkan kategori Buy, Sell, Hold, "
+                "dan No transaction."
+            )
+
+        # ======================================================
+        # 5. PERKEMBANGAN SKOR LITERASI
+        # ======================================================
+
         with kanan:
-            st.subheader("Rata-rata rubrik mentor (1–4)")
-            dinilai = jurnal[jurnal["ditinjau"] == 1]
-            if dinilai.empty:
-                st.write("Belum ada entri yang dinilai.")
+            st.markdown("**Perkembangan Skor Literasi**")
+
+            if not pasangan_tes.empty:
+                skor_literasi = pd.DataFrame({
+                    "Tahapan Tes": ["Pre-test", "Post-test"],
+                    "Rata-rata Skor": [
+                        pasangan_tes["pre"].mean(),
+                        pasangan_tes["post"].mean()
+                    ]
+                }).set_index("Tahapan Tes")
+
+                st.bar_chart(
+                    skor_literasi,
+                    y="Rata-rata Skor",
+                    y_label="Skor (0–100)"
+                )
+
+                st.caption(
+                    f"Berdasarkan {len(pasangan_tes)} peserta "
+                    "yang telah menyelesaikan kedua tes."
+                )
             else:
-                st.bar_chart(pd.Series(dinilai[["r1", "r2", "r3", "r4"]].mean().values, index=ASPEK_RUBRIK))
+                st.info(
+                    "Grafik akan tersedia setelah terdapat peserta "
+                    "yang menyelesaikan pre-test dan post-test."
+                )
 
-    st.subheader("Perkembangan peserta")
-    ringkas = peserta[["kode", "mentor", "pre", "post"]].copy()
+    st.divider()
+
+    # ==========================================================
+    # 6. KUALITAS JURNAL BERDASARKAN RUBRIK MENTOR
+    # ==========================================================
+
+    st.subheader("Evaluasi Kualitas Jurnal")
+    st.caption(
+        "Mengidentifikasi kekuatan dan aspek penalaran investasi "
+        "yang masih membutuhkan pendampingan."
+    )
+
     if not jurnal.empty:
-        agg = jurnal.groupby("kode").agg(entri=("id", "count"), kelengkapan=("kelengkapan", "mean"))
-        ringkas = ringkas.merge(agg, left_on="kode", right_index=True, how="left")
-        ringkas["kelengkapan"] = (ringkas["kelengkapan"] * 100).round(0)
-    st.dataframe(ringkas, hide_index=True, width="stretch")
-    st.download_button("Unduh laporan (CSV)", ringkas.to_csv(index=False), "laporan_qpoim.csv", "text/csv")
-    st.caption("Kenaikan skor pre/post-test adalah perubahan yang teramati, bukan bukti kausal. "
-               "Gunakan kelompok pembanding pada uji coba.")
+        dinilai = jurnal[jurnal["ditinjau"] == 1].copy()
 
+        if not dinilai.empty:
+            aspek_kolom = ["r1", "r2", "r3", "r4"]
 
-# ---------------------------------------------------------------- utama
+            rata_rubrik = (
+                dinilai[aspek_kolom]
+                .mean()
+                .fillna(0)
+            )
+
+            nama_aspek = [
+                "Alasan Keputusan",
+                "Identifikasi Risiko",
+                "Pertimbangan Alternatif",
+                "Kualitas Sumber Informasi"
+            ]
+
+            rubrik_df = pd.DataFrame({
+                "Aspek Penilaian": nama_aspek,
+                "Rata-rata Skor": rata_rubrik.values
+            }).set_index("Aspek Penilaian")
+
+            st.bar_chart(
+                rubrik_df,
+                x_label="Aspek Penilaian",
+                y_label="Skor rata-rata (1–4)"
+            )
+
+            st.caption(
+                f"Berdasarkan {len(dinilai)} jurnal yang telah "
+                "dinilai mentor."
+            )
+        else:
+            st.info(
+                "Belum terdapat jurnal yang dinilai mentor. "
+                "Evaluasi kualitas akan muncul setelah penilaian dilakukan."
+            )
+
+    else:
+        st.info("Belum terdapat data jurnal.")
+
+    st.divider()
+
+    # ==========================================================
+    # 7. TREN PENGIRIMAN JURNAL SELAMA 90 HARI
+    # ==========================================================
+
+    st.subheader("Tren Aktivitas Jurnal")
+    st.caption(
+        "Jumlah jurnal yang dikirim peserta berdasarkan minggu "
+        "selama periode 90 hari terakhir."
+    )
+
+    if not jurnal.empty:
+        data_tren = jurnal.copy()
+
+        data_tren["tanggal"] = pd.to_datetime(
+            data_tren["tanggal"],
+            errors="coerce"
+        )
+
+        data_tren = data_tren.dropna(subset=["tanggal"])
+
+        tanggal_awal = pd.Timestamp(
+            hari_ini - timedelta(days=89)
+        )
+
+        tanggal_akhir = pd.Timestamp(hari_ini)
+
+        data_tren = data_tren[
+            (data_tren["tanggal"] >= tanggal_awal) &
+            (data_tren["tanggal"] <= tanggal_akhir)
+        ].copy()
+
+        if not data_tren.empty:
+            data_tren["Minggu"] = (
+                data_tren["tanggal"]
+                - pd.to_timedelta(
+                    data_tren["tanggal"].dt.weekday,
+                    unit="D"
+                )
+            ).dt.normalize()
+
+            tren = data_tren.groupby("Minggu").size()
+
+            awal_minggu = tanggal_awal - pd.to_timedelta(
+                tanggal_awal.weekday(),
+                unit="D"
+            )
+
+            akhir_minggu = tanggal_akhir - pd.to_timedelta(
+                tanggal_akhir.weekday(),
+                unit="D"
+            )
+
+            semua_minggu = pd.date_range(
+                awal_minggu,
+                akhir_minggu,
+                freq="7D"
+            )
+
+            tren = tren.reindex(
+                semua_minggu,
+                fill_value=0
+            )
+
+            tren_df = tren.rename(
+                "Jumlah Jurnal"
+            ).to_frame()
+
+            st.line_chart(
+                tren_df,
+                y="Jumlah Jurnal",
+                y_label="Jumlah jurnal"
+            )
+
+            st.caption(
+                "Setiap titik menunjukkan jumlah jurnal yang "
+                "tercatat pada minggu tersebut."
+            )
+        else:
+            st.info(
+                "Belum terdapat pengiriman jurnal dalam periode "
+                "90 hari terakhir."
+            )
+    else:
+        st.info("Belum terdapat aktivitas jurnal.")
+
+    st.divider()
+
+    # ==========================================================
+    # 8. PENGOLAHAN STATUS DAN PERKEMBANGAN PESERTA
+    # ==========================================================
+
+    st.subheader("Monitoring Perkembangan Peserta")
+    st.caption(
+        "Memantau progres program, perkembangan literasi, "
+        "aktivitas jurnal, dan kualitas penalaran peserta."
+    )
+
+    ringkas = peserta[
+        ["kode", "mentor", "mulai", "pre", "post"]
+    ].copy()
+
+    ringkas["mulai"] = pd.to_datetime(
+        ringkas["mulai"],
+        errors="coerce"
+    )
+
+    # Hari program
+    ringkas["hari_program"] = (
+        pd.Timestamp(hari_ini) - ringkas["mulai"]
+    ).dt.days.clip(lower=0)
+
+    ringkas["hari_program"] = (
+        ringkas["hari_program"].fillna(0).astype(int)
+    )
+
+    # Perubahan skor
+    ringkas["perubahan_skor"] = (
+        ringkas["post"] - ringkas["pre"]
+    )
+
+    # Agregasi jurnal
+    if not jurnal.empty:
+        jurnal_agg = jurnal.groupby("kode").agg(
+            jumlah_jurnal=("id", "count"),
+            kelengkapan=("kelengkapan", "mean")
+        )
+
+        # Hanya jurnal yang sudah dinilai mentor
+        jurnal_dinilai = jurnal[
+            jurnal["ditinjau"] == 1
+        ].copy()
+
+        if not jurnal_dinilai.empty:
+            jurnal_dinilai["kualitas"] = jurnal_dinilai[
+                ["r1", "r2", "r3", "r4"]
+            ].mean(axis=1)
+
+            kualitas_agg = jurnal_dinilai.groupby(
+                "kode"
+            )["kualitas"].mean()
+
+            jurnal_agg["kualitas_jurnal"] = kualitas_agg
+
+        ringkas = ringkas.merge(
+            jurnal_agg,
+            left_on="kode",
+            right_index=True,
+            how="left"
+        )
+
+    # Kolom default jika belum ada jurnal
+    for kolom in [
+        "jumlah_jurnal",
+        "kelengkapan",
+        "kualitas_jurnal"
+    ]:
+        if kolom not in ringkas.columns:
+            ringkas[kolom] = None
+
+    ringkas["jumlah_jurnal"] = (
+        ringkas["jumlah_jurnal"].fillna(0).astype(int)
+    )
+
+    ringkas["kelengkapan"] = (
+        ringkas["kelengkapan"] * 100
+    ).round(0)
+
+    ringkas["kualitas_jurnal"] = (
+        ringkas["kualitas_jurnal"].round(2)
+    )
+
+    ringkas["perubahan_skor"] = (
+        ringkas["perubahan_skor"].round(1)
+    )
+
+    # ==========================================================
+    # 9. LOGIKA STATUS PESERTA
+    # ==========================================================
+
+    if not jurnal.empty:
+        aktivitas_terakhir = (
+            jurnal.groupby("kode")["tanggal"].max()
+        )
+    else:
+        aktivitas_terakhir = pd.Series(dtype="object")
+
+    def tentukan_status(baris):
+        if baris["hari_program"] >= DURASI_PROGRAM:
+            return "Selesai"
+
+        tanggal_aktivitas = aktivitas_terakhir.get(
+            baris["kode"]
+        )
+
+        if pd.notna(tanggal_aktivitas):
+            if tanggal_aktivitas >= batas_aktif:
+                return "Aktif"
+
+        return "Belum aktif"
+
+    ringkas["status"] = ringkas.apply(
+        tentukan_status,
+        axis=1
+    )
+
+    # ==========================================================
+    # 10. FILTER PESERTA
+    # ==========================================================
+
+    f1, f2 = st.columns(2)
+
+    with f1:
+        pilihan_mentor = st.selectbox(
+            "Filter berdasarkan mentor",
+            ["Semua Mentor"] + MENTORS,
+            key="filter_mentor_pengelola"
+        )
+
+    with f2:
+        pilihan_status = st.selectbox(
+            "Filter berdasarkan status",
+            ["Semua Status", "Aktif", "Belum aktif", "Selesai"],
+            key="filter_status_pengelola"
+        )
+
+    hasil = ringkas.copy()
+
+    if pilihan_mentor != "Semua Mentor":
+        hasil = hasil[
+            hasil["mentor"] == pilihan_mentor
+        ]
+
+    if pilihan_status != "Semua Status":
+        hasil = hasil[
+            hasil["status"] == pilihan_status
+        ]
+
+    # ==========================================================
+    # 11. TABEL PERKEMBANGAN PESERTA
+    # ==========================================================
+
+    kolom_tampil = [
+        "kode",
+        "mentor",
+        "hari_program",
+        "pre",
+        "post",
+        "perubahan_skor",
+        "jumlah_jurnal",
+        "kelengkapan",
+        "kualitas_jurnal",
+        "status"
+    ]
+
+    tabel = hasil[kolom_tampil].copy()
+
+    tabel.columns = [
+        "Kode Peserta",
+        "Mentor",
+        "Hari Program",
+        "Pre-test",
+        "Post-test",
+        "Perubahan Skor",
+        "Jumlah Jurnal",
+        "Kelengkapan (%)",
+        "Kualitas Jurnal (1–4)",
+        "Status"
+    ]
+
+    st.caption(
+        f"Menampilkan {len(tabel)} dari {total_peserta} peserta."
+    )
+
+    st.dataframe(
+        tabel,
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Hari Program": st.column_config.NumberColumn(
+                format="%d"
+            ),
+            "Pre-test": st.column_config.NumberColumn(
+                format="%.0f"
+            ),
+            "Post-test": st.column_config.NumberColumn(
+                format="%.0f"
+            ),
+            "Perubahan Skor": st.column_config.NumberColumn(
+                format="%+.1f"
+            ),
+            "Kelengkapan (%)": st.column_config.NumberColumn(
+                format="%.0f%%"
+            ),
+            "Kualitas Jurnal (1–4)": st.column_config.NumberColumn(
+                format="%.2f"
+            )
+        }
+    )
+
+    # ==========================================================
+    # 12. UNDUH LAPORAN
+    # ==========================================================
+
+    st.divider()
+
+    st.subheader("Ekspor Laporan Program")
+
+    st.caption(
+        "Unduh data perkembangan peserta berdasarkan filter "
+        "yang sedang diterapkan."
+    )
+
+    csv = tabel.to_csv(index=False).encode("utf-8-sig")
+
+    st.download_button(
+        label="Unduh Laporan Peserta (CSV)",
+        data=csv,
+        file_name="laporan_qpoim.csv",
+        mime="text/csv",
+        use_container_width=True
+    )
+
+    st.caption(
+        "Catatan metodologis: perubahan skor pre-test dan post-test "
+        "merupakan perubahan yang teramati, bukan bukti hubungan kausal "
+        "antara program dan peningkatan literasi. "
+        "Skor kualitas jurnal hanya menghitung jurnal yang sudah dinilai mentor."
+    )
+
 def main():
     st.set_page_config(page_title="Q-POIM", layout="wide")
     st.sidebar.title("Q-POIM")
