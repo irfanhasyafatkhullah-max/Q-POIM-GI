@@ -2313,7 +2313,7 @@ def main():
         page_title="Q-POIM",
         layout="wide"
     )
-
+    styling_qpoim() 
     # ==========================================
     # OTOMATIS MENGISI DATA CONTOH
     # Jika database belum memiliki peserta,
