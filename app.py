@@ -175,93 +175,904 @@ def form_tes(kode: str, jenis: str):
 
 
 # ---------------------------------------------------------------- halaman
-def halaman_peserta():
-    kode = st.sidebar.text_input("Kode peserta", placeholder="contoh: P-07").strip().upper()
-    if not kode:
-        st.info("Masukkan kode peserta di menu samping.")
-        return
-    data = q("SELECT * FROM peserta WHERE kode=?", (kode,))
 
-    if data.empty:  # Hari ke-0: registrasi
-        st.header("Registrasi program (Hari ke-0)")
-        mentor = st.selectbox("Mentor GI", MENTORS)
-        setuju = st.checkbox("Saya menyetujui penggunaan data jurnal untuk pendampingan dan "
-                             "evaluasi program. Data disimpan dengan kode, tanpa nama.")
-        if st.button("Daftar", disabled=not setuju):
-            run("INSERT INTO peserta VALUES (?,?,?,?,?,1)",
-                (kode, mentor, date.today().isoformat(), None, None))
-            st.rerun()
+def halaman_peserta():
+
+    # ==========================================================
+    # 1. IDENTITAS PESERTA
+    # ==========================================================
+
+    kode = st.sidebar.text_input(
+        "Kode peserta",
+        placeholder="Contoh: P-07"
+    ).strip().upper()
+
+    st.title("Dashboard Peserta")
+    st.caption(
+        "Perjalanan belajar dan pengembangan kualitas keputusan investasi."
+    )
+
+    if not kode:
+        st.info(
+            "Masukkan kode peserta melalui menu samping "
+            "untuk membuka dashboard."
+        )
         return
+
+    data = q(
+        "SELECT * FROM peserta WHERE kode=?",
+        (kode,)
+    )
+
+    # ==========================================================
+    # 2. REGISTRASI PESERTA
+    # ==========================================================
+
+    if data.empty:
+
+        st.subheader("Registrasi Program")
+
+        st.markdown(
+            "Selamat datang di **Q-POIM**. "
+            "Mulai perjalanan pengembangan literasi dan kualitas "
+            "pengambilan keputusan investasi selama 90 hari."
+        )
+
+        st.info(
+            "Pada tahap awal, peserta akan memilih mentor GI, "
+            "menyetujui penggunaan data jurnal, dan mengerjakan pre-test."
+        )
+
+        with st.container(border=True):
+
+            st.markdown("### Pendaftaran Peserta")
+
+            mentor = st.selectbox(
+                "Pilih Mentor GI",
+                MENTORS
+            )
+
+            setuju = st.checkbox(
+                "Saya menyetujui penggunaan data jurnal untuk "
+                "pendampingan dan evaluasi program. "
+                "Data disimpan menggunakan kode peserta."
+            )
+
+            if st.button(
+                "Daftar Program",
+                type="primary",
+                disabled=not setuju,
+                use_container_width=True
+            ):
+
+                run(
+                    "INSERT INTO peserta VALUES (?,?,?,?,?,1)",
+                    (
+                        kode,
+                        mentor,
+                        date.today().isoformat(),
+                        None,
+                        None
+                    )
+                )
+
+                st.success("Registrasi berhasil.")
+                st.rerun()
+
+        return
+
+    # ==========================================================
+    # 3. INFORMASI PROGRAM
+    # ==========================================================
 
     p = data.iloc[0]
+
     hari = hari_ke(p["mulai"])
-    st.header(f"Halo, {kode}")
-    st.progress(min(hari, DURASI_PROGRAM) / DURASI_PROGRAM,
-                text=f"Hari ke-{hari} dari {DURASI_PROGRAM} · {p['mentor']}")
+    hari_berjalan = max(0, hari)
+
+    progres = min(hari_berjalan, DURASI_PROGRAM)
+
+    sisa_hari = max(
+        0,
+        DURASI_PROGRAM - hari_berjalan
+    )
+
+    if hari_berjalan >= DURASI_PROGRAM:
+        status_program = "Program selesai"
+    elif hari_berjalan >= HARI_POST_TEST:
+        status_program = "Tahap akhir program"
+    else:
+        status_program = "Program berlangsung"
+
+    st.markdown(f"## Halo, {kode}!")
+
+    st.caption(
+        f"Mentor pendamping: {p['mentor']} · "
+        f"Mulai program: {p['mulai']}"
+    )
+
+    # ==========================================================
+    # 4. PROGRES PROGRAM 90 HARI
+    # ==========================================================
+
+    with st.container(border=True):
+
+        st.markdown("### Perjalanan Program")
+
+        c1, c2, c3 = st.columns(3)
+
+        with c1:
+            st.metric(
+                "Hari Program",
+                f"{hari_berjalan}/{DURASI_PROGRAM}"
+            )
+
+        with c2:
+            st.metric(
+                "Sisa Hari",
+                sisa_hari
+            )
+
+        with c3:
+            st.metric(
+                "Status",
+                status_program
+            )
+
+        st.progress(
+            progres / DURASI_PROGRAM,
+            text=f"Progres program: {progres / DURASI_PROGRAM * 100:.0f}%"
+        )
+
+        st.caption(
+            "Program pendampingan berlangsung selama 90 hari. "
+            "Post-test tersedia mulai hari ke-85."
+        )
+
+    # ==========================================================
+    # 5. PRE-TEST
+    # ==========================================================
 
     if pd.isna(p["pre"]):
+
+        st.subheader("Langkah Pertama: Pre-test")
+
+        st.info(
+            "Selesaikan pre-test terlebih dahulu untuk mengetahui "
+            "pemahaman awal mengenai konsep dasar investasi."
+        )
+
         form_tes(kode, "pre")
+
         return
 
-    tab_jurnal, tab_riwayat, tab_materi, tab_tes = st.tabs(
-        ["Catat keputusan", "Riwayat & umpan balik", "Learning Center", "Post-test"])
+    # ==========================================================
+    # 6. PENGAMBILAN DATA JURNAL
+    # ==========================================================
+
+    jurnal = q(
+        """
+        SELECT *
+        FROM jurnal
+        WHERE kode=?
+        ORDER BY id DESC
+        """,
+        (kode,)
+    )
+
+    total_jurnal = len(jurnal)
+
+    if not jurnal.empty:
+
+        sudah_dinilai = jurnal[
+            jurnal["ditinjau"] == 1
+        ].copy()
+
+        menunggu = jurnal[
+            jurnal["ditinjau"] == 0
+        ].copy()
+
+        rata_kelengkapan = jurnal[
+            "kelengkapan"
+        ].mean() * 100
+
+    else:
+
+        sudah_dinilai = jurnal.copy()
+        menunggu = jurnal.copy()
+        rata_kelengkapan = 0
+
+    jumlah_dinilai = len(sudah_dinilai)
+    jumlah_menunggu = len(menunggu)
+
+    # Rata-rata kualitas berdasarkan penilaian mentor
+    if not sudah_dinilai.empty:
+
+        sudah_dinilai["kualitas"] = sudah_dinilai[
+            ["r1", "r2", "r3", "r4"]
+        ].mean(axis=1)
+
+        rata_kualitas = sudah_dinilai[
+            "kualitas"
+        ].mean()
+
+    else:
+
+        rata_kualitas = None
+
+    # ==========================================================
+    # 7. RINGKASAN PERKEMBANGAN PESERTA
+    # ==========================================================
+
+    st.subheader("Ringkasan Perkembangan")
+
+    m1, m2, m3, m4 = st.columns(4)
+
+    with m1:
+
+        st.metric(
+            "Pre-test",
+            f"{p['pre']:.0f}/100"
+        )
+
+    with m2:
+
+        if pd.notna(p["post"]):
+
+            perubahan = p["post"] - p["pre"]
+
+            st.metric(
+                "Perkembangan Skor",
+                f"{perubahan:+.0f} poin"
+            )
+
+        else:
+
+            st.metric(
+                "Post-test",
+                "Belum selesai"
+            )
+
+    with m3:
+
+        st.metric(
+            "Total Jurnal",
+            total_jurnal
+        )
+
+    with m4:
+
+        st.metric(
+            "Jurnal Dinilai",
+            f"{jumlah_dinilai}/{total_jurnal}"
+        )
+
+    st.divider()
+
+    # ==========================================================
+    # 8. NAVIGASI DASHBOARD
+    # ==========================================================
+
+    tab_ringkasan, tab_jurnal, tab_riwayat, tab_materi, tab_tes = (
+        st.tabs([
+            "Ringkasan",
+            "Catat Keputusan",
+            "Riwayat & Umpan Balik",
+            "Learning Center",
+            "Post-test"
+        ])
+    )
+
+    # ==========================================================
+    # TAB 1: RINGKASAN
+    # ==========================================================
+
+    with tab_ringkasan:
+
+        st.subheader("Perkembangan Literasi")
+
+        if pd.notna(p["post"]):
+
+            skor_df = pd.DataFrame({
+                "Tahapan Tes": [
+                    "Pre-test",
+                    "Post-test"
+                ],
+                "Skor": [
+                    p["pre"],
+                    p["post"]
+                ]
+            }).set_index("Tahapan Tes")
+
+            st.bar_chart(
+                skor_df,
+                y="Skor",
+                y_label="Skor literasi (0–100)"
+            )
+
+            perubahan = p["post"] - p["pre"]
+
+            if perubahan > 0:
+
+                st.success(
+                    f"Skor literasi meningkat {perubahan:.0f} poin "
+                    "dibandingkan hasil pre-test."
+                )
+
+            elif perubahan < 0:
+
+                st.info(
+                    f"Skor post-test mengalami perubahan "
+                    f"{perubahan:.0f} poin dibandingkan pre-test. "
+                    "Gunakan hasil ini untuk mengidentifikasi "
+                    "materi yang masih perlu dipelajari."
+                )
+
+            else:
+
+                st.info(
+                    "Skor pre-test dan post-test sama. "
+                    "Lanjutkan penguatan pemahaman melalui materi "
+                    "dan refleksi jurnal."
+                )
+
+        else:
+
+            st.info(
+                "Grafik perkembangan literasi akan tersedia "
+                "setelah post-test diselesaikan."
+            )
+
+        st.divider()
+
+        # ------------------------------------------------------
+        # RINGKASAN AKTIVITAS JURNAL
+        # ------------------------------------------------------
+
+        st.subheader("Aktivitas Jurnal")
+
+        a, b = st.columns(2)
+
+        with a:
+
+            st.markdown("**Kelengkapan Pencatatan**")
+
+            st.progress(
+                float(rata_kelengkapan) / 100,
+                text=f"Rata-rata kelengkapan {rata_kelengkapan:.0f}%"
+            )
+
+        with b:
+
+            st.markdown("**Status Evaluasi Mentor**")
+
+            st.metric(
+                "Menunggu penilaian",
+                jumlah_menunggu
+            )
+
+            st.caption(
+                f"{jumlah_dinilai} jurnal sudah mendapatkan evaluasi."
+            )
+
+        # ------------------------------------------------------
+        # DISTRIBUSI KEPUTUSAN
+        # ------------------------------------------------------
+
+        if not jurnal.empty:
+
+            st.markdown("**Riwayat Jenis Keputusan**")
+
+            distribusi = (
+                jurnal["keputusan"]
+                .value_counts()
+                .reindex(
+                    JENIS_KEPUTUSAN,
+                    fill_value=0
+                )
+            )
+
+            distribusi_df = distribusi.rename(
+                "Jumlah"
+            ).to_frame()
+
+            st.bar_chart(
+                distribusi_df,
+                horizontal=True
+            )
+
+            st.caption(
+                "Grafik menunjukkan jenis keputusan yang dicatat, "
+                "bukan ukuran keberhasilan investasi."
+            )
+
+        else:
+
+            st.info(
+                "Kamu belum memiliki jurnal keputusan. "
+                "Mulailah mencatat proses pengambilan keputusan "
+                "pada menu Catat Keputusan."
+            )
+
+        st.divider()
+
+        # ------------------------------------------------------
+        # JURNAL TERBARU
+        # ------------------------------------------------------
+
+        st.subheader("Aktivitas Terbaru")
+
+        if jurnal.empty:
+
+            st.caption("Belum ada aktivitas jurnal.")
+
+        else:
+
+            terbaru = jurnal.head(3)
+
+            for _, r in terbaru.iterrows():
+
+                with st.container(border=True):
+
+                    st.markdown(
+                        f"**{r['tanggal']} · {r['keputusan']}**"
+                    )
+
+                    st.caption(
+                        f"Efek: {r['efek'] or 'Belum diisi'}"
+                    )
+
+                    if r["ditinjau"] == 1:
+
+                        st.success("Sudah dinilai mentor")
+
+                    else:
+
+                        st.warning("Menunggu penilaian mentor")
+
+    # ==========================================================
+    # TAB 2: CATAT KEPUTUSAN
+    # ==========================================================
 
     with tab_jurnal:
-        with st.form("jurnal", clear_on_submit=True):
-            kep = st.radio("Jenis keputusan", JENIS_KEPUTUSAN, horizontal=True)
-            efek = st.text_input("Efek yang dipertimbangkan")
-            alasan = st.text_area("Alasan keputusan")
-            sumber = st.multiselect("Sumber informasi", SUMBER)
-            risiko = st.text_area("Risiko yang dipertimbangkan")
-            alt = st.text_area("Alternatif yang dipertimbangkan")
-            rencana = st.text_area("Rencana evaluasi (kapan dan dengan kondisi apa ditinjau ulang)")
-            if st.form_submit_button("Simpan entri"):
+
+        st.subheader("Jurnal Keputusan Investasi")
+
+        st.caption(
+            "Dokumentasikan proses berpikir sebelum, selama, "
+            "dan setelah mengambil keputusan investasi."
+        )
+
+        st.info(
+            "Keputusan untuk tidak melakukan transaksi juga "
+            "merupakan bagian dari proses pengambilan keputusan "
+            "investasi yang perlu direfleksikan."
+        )
+
+        with st.form(
+            "jurnal",
+            clear_on_submit=True
+        ):
+
+            st.markdown("### 1. Identifikasi Keputusan")
+
+            kep = st.radio(
+                "Jenis keputusan",
+                JENIS_KEPUTUSAN,
+                horizontal=True
+            )
+
+            efek = st.text_input(
+                "Efek yang dipertimbangkan",
+                placeholder="Contoh: Kode efek yang sedang dianalisis"
+            )
+
+            st.markdown("### 2. Alasan dan Informasi")
+
+            alasan = st.text_area(
+                "Alasan keputusan",
+                placeholder=(
+                    "Jelaskan alasan dan pertimbangan "
+                    "yang mendasari keputusan..."
+                )
+            )
+
+            sumber = st.multiselect(
+                "Sumber informasi",
+                SUMBER
+            )
+
+            st.markdown("### 3. Evaluasi Risiko")
+
+            risiko = st.text_area(
+                "Risiko yang dipertimbangkan",
+                placeholder=(
+                    "Apa saja risiko atau kemungkinan "
+                    "yang dapat memengaruhi keputusan?"
+                )
+            )
+
+            alt = st.text_area(
+                "Alternatif yang dipertimbangkan",
+                placeholder=(
+                    "Apakah ada pilihan lain yang "
+                    "sempat dipertimbangkan?"
+                )
+            )
+
+            rencana = st.text_area(
+                "Rencana evaluasi",
+                placeholder=(
+                    "Kapan dan dengan kondisi apa "
+                    "keputusan akan ditinjau ulang?"
+                )
+            )
+
+            st.caption(
+                "Alasan keputusan wajib diisi. "
+                "Komponen lainnya membantu meningkatkan "
+                "kelengkapan jurnal."
+            )
+
+            simpan = st.form_submit_button(
+                "Simpan Jurnal",
+                type="primary",
+                use_container_width=True
+            )
+
+            if simpan:
+
                 if not alasan.strip():
-                    st.warning("Alasan keputusan wajib diisi.")
+
+                    st.warning(
+                        "Alasan keputusan wajib diisi."
+                    )
+
                 else:
-                    e = dict(keputusan=kep, efek=efek, alasan=alasan, sumber=", ".join(sumber),
-                             risiko=risiko, alternatif=alt, rencana=rencana)
-                    lengkap, tanya = kelengkapan(e), pertanyaan_reflektif(e)
-                    run("""INSERT INTO jurnal(kode,tanggal,keputusan,efek,alasan,sumber,risiko,
-                           alternatif,rencana,kelengkapan,pertanyaan) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                        (kode, date.today().isoformat(), kep, efek, alasan, e["sumber"],
-                         risiko, alt, rencana, lengkap, tanya))
-                    st.success(f"Entri tersimpan. Kelengkapan: {int(lengkap * 100)}%")
-                    st.info(f"Pertanyaan reflektif: {tanya}")
-        st.caption("Pertanyaan reflektif bukan rekomendasi membeli atau menjual. "
-                   "Skor kualitas diberikan oleh mentor.")
+
+                    e = dict(
+                        keputusan=kep,
+                        efek=efek,
+                        alasan=alasan,
+                        sumber=", ".join(sumber),
+                        risiko=risiko,
+                        alternatif=alt,
+                        rencana=rencana
+                    )
+
+                    lengkap = kelengkapan(e)
+
+                    tanya = pertanyaan_reflektif(e)
+
+                    run(
+                        """
+                        INSERT INTO jurnal(
+                            kode,
+                            tanggal,
+                            keputusan,
+                            efek,
+                            alasan,
+                            sumber,
+                            risiko,
+                            alternatif,
+                            rencana,
+                            kelengkapan,
+                            pertanyaan
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            kode,
+                            date.today().isoformat(),
+                            kep,
+                            efek,
+                            alasan,
+                            e["sumber"],
+                            risiko,
+                            alt,
+                            rencana,
+                            lengkap,
+                            tanya
+                        )
+                    )
+
+                    st.success(
+                        "Jurnal berhasil disimpan."
+                    )
+
+                    st.info(
+                        f"Kelengkapan jurnal: "
+                        f"{int(lengkap * 100)}%"
+                    )
+
+                    st.rerun()
+
+        st.divider()
+
+        st.caption(
+            "Pertanyaan reflektif yang dihasilkan sistem "
+            "bertujuan membantu proses berpikir peserta. "
+            "Sistem tidak memberikan rekomendasi membeli "
+            "atau menjual efek."
+        )
+
+    # ==========================================================
+    # TAB 3: RIWAYAT DAN UMPAN BALIK
+    # ==========================================================
 
     with tab_riwayat:
-        riwayat = q("SELECT * FROM jurnal WHERE kode=? ORDER BY id DESC", (kode,))
-        if riwayat.empty:
-            st.write("Belum ada entri.")
-        for _, r in riwayat.iterrows():
-            with st.expander(f"{r['tanggal']} · {r['keputusan']} · {r['efek'] or '-'}"):
-                st.write(f"**Alasan:** {r['alasan']}")
-                st.write(f"**Kelengkapan:** {int(r['kelengkapan'] * 100)}%")
-                st.write(f"**Pertanyaan reflektif:** {r['pertanyaan']}")
-                if r["ditinjau"]:
-                    skor = [r["r1"], r["r2"], r["r3"], r["r4"]]
-                    st.write("**Rubrik mentor:** " + ", ".join(
-                        f"{a} {int(s)}" for a, s in zip(ASPEK_RUBRIK, skor)))
-                    if r["catatan"]:
-                        st.write(f"**Catatan mentor:** {r['catatan']}")
-                else:
-                    st.caption("Menunggu tinjauan mentor.")
+
+        st.subheader("Riwayat Jurnal")
+
+        st.caption(
+            "Lihat kembali keputusan yang telah dicatat "
+            "dan evaluasi yang diberikan mentor."
+        )
+
+        if jurnal.empty:
+
+            st.info(
+                "Belum ada jurnal yang tercatat."
+            )
+
+        else:
+
+            for _, r in jurnal.iterrows():
+
+                status = (
+                    "Sudah dinilai"
+                    if r["ditinjau"] == 1
+                    else "Menunggu mentor"
+                )
+
+                with st.expander(
+                    f"{r['tanggal']} · {r['keputusan']} · {status}"
+                ):
+
+                    st.markdown("### Detail Keputusan")
+
+                    st.write(
+                        f"**Efek:** {r['efek'] or 'Belum diisi'}"
+                    )
+
+                    st.write(
+                        f"**Alasan:** {r['alasan']}"
+                    )
+
+                    st.write(
+                        f"**Sumber informasi:** "
+                        f"{r['sumber'] or 'Belum diisi'}"
+                    )
+
+                    st.write(
+                        f"**Risiko:** {r['risiko'] or 'Belum diisi'}"
+                    )
+
+                    st.write(
+                        f"**Alternatif:** "
+                        f"{r['alternatif'] or 'Belum diisi'}"
+                    )
+
+                    st.write(
+                        f"**Rencana evaluasi:** "
+                        f"{r['rencana'] or 'Belum diisi'}"
+                    )
+
+                    st.divider()
+
+                    st.markdown("### Kelengkapan Jurnal")
+
+                    nilai_lengkap = int(
+                        float(r["kelengkapan"] or 0) * 100
+                    )
+
+                    st.progress(
+                        nilai_lengkap / 100,
+                        text=f"{nilai_lengkap}%"
+                    )
+
+                    st.markdown("### Pertanyaan Reflektif")
+
+                    st.info(
+                        r["pertanyaan"] or
+                        "Tidak tersedia."
+                    )
+
+                    st.divider()
+
+                    if r["ditinjau"] == 1:
+
+                        st.markdown("### Evaluasi Mentor")
+
+                        skor_data = [
+                            ("Alasan Keputusan", r["r1"]),
+                            ("Identifikasi Risiko", r["r2"]),
+                            ("Pertimbangan Alternatif", r["r3"]),
+                            ("Kualitas Sumber Informasi", r["r4"])
+                        ]
+
+                        skor_valid = []
+
+                        for aspek, nilai in skor_data:
+
+                            c1, c2 = st.columns([3, 1])
+
+                            with c1:
+                                st.write(aspek)
+
+                            with c2:
+
+                                if pd.notna(nilai):
+
+                                    st.write(
+                                        f"**{int(nilai)}/4**"
+                                    )
+
+                                    skor_valid.append(float(nilai))
+
+                                else:
+
+                                    st.write("-")
+
+                        if skor_valid:
+
+                            st.metric(
+                                "Rata-rata Rubrik",
+                                f"{sum(skor_valid) / len(skor_valid):.2f}/4"
+                            )
+
+                        st.markdown("**Catatan Mentor**")
+
+                        if r["catatan"]:
+
+                            st.success(r["catatan"])
+
+                        else:
+
+                            st.caption(
+                                "Mentor tidak memberikan catatan tambahan."
+                            )
+
+                    else:
+
+                        st.warning(
+                            "Jurnal ini masih menunggu evaluasi mentor."
+                        )
+
+    # ==========================================================
+    # TAB 4: LEARNING CENTER
+    # ==========================================================
 
     with tab_materi:
+
+        st.subheader("Learning Center")
+
+        st.caption(
+            "Materi pembelajaran untuk memperkuat pemahaman "
+            "dan kualitas keputusan investasi."
+        )
+
+        st.info(
+            "Pelajari materi berikut untuk membantu "
+            "mengembangkan kemampuan analisis dan refleksi."
+        )
+
         for judul, isi in MATERI.items():
+
             with st.expander(judul):
+
                 st.write(isi)
 
-    with tab_tes:
-        if not pd.isna(p["post"]):
-            st.success(f"Post-test selesai. Skor pre-test {int(p['pre'])} → post-test {int(p['post'])}.")
-        elif hari >= HARI_POST_TEST:
-            form_tes(kode, "post")
-        else:
-            st.info(f"Post-test dibuka pada hari ke-{HARI_POST_TEST}.")
+        st.divider()
 
+        st.markdown("### Refleksi Pembelajaran")
+
+        st.write(
+            "Setelah mempelajari materi, pertimbangkan beberapa "
+            "pertanyaan berikut:"
+        )
+
+        st.markdown("""
+        - Apakah saya memahami risiko dari keputusan yang diambil?
+        - Apakah informasi yang digunakan dapat diverifikasi?
+        - Apakah saya sudah mempertimbangkan alternatif?
+        - Apakah keputusan saya didasarkan pada analisis sendiri?
+        """)
+
+    # ==========================================================
+    # TAB 5: POST-TEST
+    # ==========================================================
+
+    with tab_tes:
+
+        st.subheader("Evaluasi Akhir Literasi")
+
+        st.caption(
+            "Ukur kembali pemahaman konsep investasi "
+            "setelah mengikuti proses pendampingan."
+        )
+
+        if pd.notna(p["post"]):
+
+            st.success(
+                "Post-test telah diselesaikan."
+            )
+
+            a, b = st.columns(2)
+
+            with a:
+
+                st.metric(
+                    "Skor Pre-test",
+                    f"{p['pre']:.0f}/100"
+                )
+
+            with b:
+
+                st.metric(
+                    "Skor Post-test",
+                    f"{p['post']:.0f}/100",
+                    delta=f"{p['post'] - p['pre']:+.0f} poin"
+                )
+
+            st.info(
+                "Hasil ini menggambarkan perubahan skor "
+                "antara pengukuran awal dan akhir program."
+            )
+
+        elif hari_berjalan >= HARI_POST_TEST:
+
+            st.success(
+                "Kamu sudah memasuki tahap evaluasi akhir."
+            )
+
+            st.write(
+                "Silakan selesaikan post-test untuk mengukur "
+                "perkembangan pemahaman literasi investasi."
+            )
+
+            form_tes(kode, "post")
+
+        else:
+
+            sisa_post = HARI_POST_TEST - hari_berjalan
+
+            st.info(
+                f"Post-test akan tersedia mulai hari ke-"
+                f"{HARI_POST_TEST}."
+            )
+
+            st.progress(
+                min(
+                    hari_berjalan / HARI_POST_TEST,
+                    1.0
+                ),
+                text=(
+                    f"Perjalanan menuju post-test: "
+                    f"{hari_berjalan}/{HARI_POST_TEST} hari"
+                )
+            )
+
+            st.caption(
+                f"Perkiraan waktu pembukaan post-test: "
+                f"{sisa_post} hari lagi."
+            )
+
+    # ==========================================================
+    # 9. FOOTER
+    # ==========================================================
+
+    st.divider()
+
+    st.caption(
+        "Q-POIM · Quality-Oriented Post-Onboarding Investment Mentoring"
+    )
+
+    st.caption(
+        "Program ini berfokus pada pengembangan literasi, "
+        "kualitas penalaran, dan disiplin pengambilan keputusan. "
+        "Tidak memberikan rekomendasi transaksi efek."
+    )
 
 
 def halaman_mentor():
