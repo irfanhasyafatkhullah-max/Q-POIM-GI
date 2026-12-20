@@ -2228,19 +2228,197 @@ def halaman_pengelola():
         "Skor kualitas jurnal hanya menghitung jurnal yang sudah dinilai mentor."
     )
 
-def main():
-    st.set_page_config(page_title="Q-POIM", layout="wide")
-    st.sidebar.title("Q-POIM")
-    st.sidebar.caption("Pendamping Galeri Investasi · prototipe")
-    peran = st.sidebar.radio("Masuk sebagai", ["Peserta", "Mentor", "Pengelola GI"])
-    if st.sidebar.button("Isi data contoh (demo)"):
-        isi_data_contoh()
-        st.sidebar.success("Data contoh dimuat.")
-    st.sidebar.divider()
-    st.sidebar.caption("Tidak terhubung ke rekening sekuritas. Tidak memberi rekomendasi efek.")
+def styling_qpoim():
 
-    {"Peserta": halaman_peserta, "Mentor": halaman_mentor,
-     "Pengelola GI": halaman_pengelola}[peran]()
+    st.markdown("""
+    <style>
+
+    /* SIDEBAR BACKGROUND */
+    [data-testid="stSidebar"] {
+        background-color: #142B49;
+        border-right: 1px solid #243D59;
+    }
+
+    /* SIDEBAR TEXT */
+    [data-testid="stSidebar"] * {
+        color: #E8EFF7;
+    }
+
+    /* SIDEBAR TITLE */
+    [data-testid="stSidebar"] h1 {
+        color: #FFFFFF;
+        font-size: 27px;
+        font-weight: 800;
+        letter-spacing: 1px;
+    }
+
+    /* SIDEBAR CAPTION */
+    [data-testid="stSidebar"] .stCaption {
+        color: #A9BCD0;
+    }
+
+    /* SIDEBAR DIVIDER */
+    [data-testid="stSidebar"] hr {
+        border-color: #38516C;
+    }
+
+    /* RADIO OPTIONS */
+    [data-testid="stSidebar"] .stRadio label {
+        color: #E8EFF7;
+        font-weight: 500;
+    }
+
+    /* INPUT */
+    [data-testid="stSidebar"] input {
+        background-color: #203D5B;
+        color: white;
+        border: 1px solid #49627D;
+        border-radius: 8px;
+    }
+
+    /* SELECTBOX */
+    [data-testid="stSidebar"] [data-baseweb="select"] {
+        background-color: #203D5B;
+        border-radius: 8px;
+    }
+
+    /* BUTTON */
+    [data-testid="stSidebar"] .stButton button {
+        background-color: #1EAD79;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: 0.2s;
+    }
+
+    [data-testid="stSidebar"] .stButton button:hover {
+        background-color: #168C62;
+        color: white;
+    }
+
+    /* MAIN CONTENT */
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    </style>
+    """, unsafe_allow_html=True)
+
+
+def main():
+
+    st.set_page_config(
+        page_title="Q-POIM | Investment Mentoring",
+        page_icon="📊",
+        layout="wide",
+        initial_sidebar_state=320
+    )
+
+    styling_qpoim()
+
+    # ==========================================
+    # SIDEBAR BRANDING
+    # ==========================================
+
+    with st.sidebar:
+
+        st.title("Q-POIM")
+
+        st.caption(
+            "QUALITY-ORIENTED INVESTMENT MENTORING"
+        )
+
+        st.divider()
+
+        st.markdown("##### NAVIGASI UTAMA")
+
+        peran = st.radio(
+            "Pilih ruang kerja",
+            [
+                "Peserta",
+                "Mentor",
+                "Pengelola GI"
+            ],
+            label_visibility="collapsed"
+        )
+
+        st.divider()
+
+        st.markdown("##### INFORMASI PLATFORM")
+
+        st.caption(
+            "Platform pendampingan dan evaluasi "
+            "kualitas pengambilan keputusan investasi."
+        )
+
+        st.divider()
+
+        with st.expander("Tentang Q-POIM"):
+
+            st.write(
+                "Q-POIM merupakan platform pendampingan "
+                "investasi yang berorientasi pada literasi, "
+                "refleksi, dan kualitas proses pengambilan "
+                "keputusan."
+            )
+
+            st.caption(
+                "Versi prototipe"
+            )
+
+        st.divider()
+
+        # ======================================
+        # DEMO MODE
+        # ======================================
+
+        with st.expander("Mode Demonstrasi"):
+
+            st.warning(
+                "Gunakan fitur ini hanya untuk database demo."
+            )
+
+            if st.button(
+                "Muat Data Contoh",
+                use_container_width=True
+            ):
+
+                isi_data_contoh()
+
+                st.success(
+                    "Data contoh berhasil dimuat."
+                )
+
+                st.rerun()
+
+        st.divider()
+
+        st.caption(
+            "Q-POIM © 2026"
+        )
+
+        st.caption(
+            "Tidak terhubung ke rekening sekuritas "
+            "dan tidak memberikan rekomendasi efek."
+        )
+
+    # ==========================================
+    # ROUTING DASHBOARD
+    # ==========================================
+
+    if peran == "Peserta":
+
+        halaman_peserta()
+
+    elif peran == "Mentor":
+
+        halaman_mentor()
+
+    elif peran == "Pengelola GI":
+
+        halaman_pengelola()
 
 
 if __name__ == "__main__":
