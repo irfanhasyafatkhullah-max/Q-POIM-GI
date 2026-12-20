@@ -2307,119 +2307,104 @@ def styling_qpoim():
     """, unsafe_allow_html=True)
 
 
-def main():
 
+def main():
     st.set_page_config(
-        page_title="Q-POIM | Investment Mentoring",
-        page_icon="📊",
-        layout="wide",
-        initial_sidebar_state=320
+        page_title="Q-POIM",
+        layout="wide"
     )
 
-    styling_qpoim()
+    # ==========================================
+    # OTOMATIS MENGISI DATA CONTOH
+    # Jika database belum memiliki peserta,
+    # data contoh akan dimuat secara otomatis.
+    # ==========================================
+    con = db()
+
+    jumlah_peserta = con.execute(
+        "SELECT COUNT(*) FROM peserta"
+    ).fetchone()[0]
+
+    con.close()
+
+    if jumlah_peserta == 0:
+        isi_data_contoh()
 
     # ==========================================
-    # SIDEBAR BRANDING
+    # SIDEBAR / NAVIGASI
     # ==========================================
+    st.sidebar.title("Q-POIM")
+    st.sidebar.caption(
+        "Pendamping Galeri Investasi · prototipe"
+    )
 
-    with st.sidebar:
+    st.sidebar.divider()
 
-        st.title("Q-POIM")
+    peran = st.sidebar.radio(
+        "Masuk sebagai",
+        [
+            "Peserta",
+            "Mentor",
+            "Pengelola GI"
+        ]
+    )
 
-        st.caption(
-            "QUALITY-ORIENTED INVESTMENT MENTORING"
-        )
-
-        st.divider()
-
-        st.markdown("##### NAVIGASI UTAMA")
-
-        peran = st.radio(
-            "Pilih ruang kerja",
-            [
-                "Peserta",
-                "Mentor",
-                "Pengelola GI"
-            ],
-            label_visibility="collapsed"
-        )
-
-        st.divider()
-
-        st.markdown("##### INFORMASI PLATFORM")
-
-        st.caption(
-            "Platform pendampingan dan evaluasi "
-            "kualitas pengambilan keputusan investasi."
-        )
-
-        st.divider()
-
-        with st.expander("Tentang Q-POIM"):
-
-            st.write(
-                "Q-POIM merupakan platform pendampingan "
-                "investasi yang berorientasi pada literasi, "
-                "refleksi, dan kualitas proses pengambilan "
-                "keputusan."
-            )
-
-            st.caption(
-                "Versi prototipe"
-            )
-
-        st.divider()
-
-        # ======================================
-        # DEMO MODE
-        # ======================================
-
-        with st.expander("Mode Demonstrasi"):
-
-            st.warning(
-                "Gunakan fitur ini hanya untuk database demo."
-            )
-
-            if st.button(
-                "Muat Data Contoh",
-                use_container_width=True
-            ):
-
-                isi_data_contoh()
-
-                st.success(
-                    "Data contoh berhasil dimuat."
-                )
-
-                st.rerun()
-
-        st.divider()
-
-        st.caption(
-            "Q-POIM © 2026"
-        )
-
-        st.caption(
-            "Tidak terhubung ke rekening sekuritas "
-            "dan tidak memberikan rekomendasi efek."
-        )
+    st.sidebar.divider()
 
     # ==========================================
-    # ROUTING DASHBOARD
+    # MODE DEMONSTRASI
     # ==========================================
+    with st.sidebar.expander("Mode Demonstrasi"):
+        st.warning(
+            "Memuat ulang data contoh akan mengganti "
+            "data peserta dan jurnal yang tersimpan."
+        )
 
+        if st.button(
+            "Isi ulang data contoh",
+            use_container_width=True
+        ):
+            isi_data_contoh()
+            st.success("Data contoh berhasil dimuat.")
+            st.rerun()
+
+    st.sidebar.divider()
+
+    # ==========================================
+    # INFORMASI PLATFORM
+    # ==========================================
+    st.sidebar.caption(
+        "Q-POIM — Quality-Oriented Post-Onboarding "
+        "Investment Mentoring"
+    )
+
+    st.sidebar.caption(
+        "Platform pendampingan dan evaluasi kualitas "
+        "pengambilan keputusan investasi."
+    )
+
+    st.sidebar.divider()
+
+    st.sidebar.caption(
+        "Tidak terhubung ke rekening sekuritas "
+        "dan tidak memberikan rekomendasi efek."
+    )
+
+    st.sidebar.caption("Q-POIM © 2026")
+
+    # ==========================================
+    # MENAMPILKAN HALAMAN BERDASARKAN PERAN
+    # ==========================================
     if peran == "Peserta":
-
         halaman_peserta()
 
     elif peran == "Mentor":
-
         halaman_mentor()
 
     elif peran == "Pengelola GI":
-
         halaman_pengelola()
 
 
 if __name__ == "__main__":
     main()
+
